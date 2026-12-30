@@ -1,0 +1,1663 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>FortZone 2D — Battle Royale</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .hud-glass {
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 20px rgba(59, 130, 246, 0.45); }
+            50% { box-shadow: 0 0 34px rgba(139, 92, 246, 0.75); }
+        }
+        .btn-play-glow {
+            animation: pulseGlow 2.4s ease-in-out infinite;
+        }
+        /* Wirtualny joystick */
+        .joystick-base {
+            position: relative;
+            width: 112px;
+            height: 112px;
+            border-radius: 9999px;
+            background: rgba(15, 23, 42, 0.35);
+            border: 2px solid rgba(255, 255, 255, 0.25);
+            touch-action: none;
+        }
+        .joystick-knob {
+            position: absolute;
+            width: 48px;
+            height: 48px;
+            border-radius: 9999px;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255, 255, 255, 0.55);
+            border: 2px solid rgba(255, 255, 255, 0.85);
+            pointer-events: none;
+        }
+        .storm-vignette {
+            pointer-events: none;
+            box-shadow: inset 0 0 90px rgba(168, 85, 247, 0.65);
+        }
+        .damage-vignette {
+            pointer-events: none;
+            box-shadow: inset 0 0 80px rgba(239, 68, 68, 0.7);
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans transition-colors duration-300">
+
+    <!-- Główny kontener gry -->
+    <div id="gameContainer" class="relative w-full h-full overflow-hidden">
+        <!-- Płótno gry -->
+        <canvas id="gameCanvas" class="cursor-crosshair"></canvas>
+
+        <!-- Efekty winiety (Burza / Obrażenia) -->
+        <div id="stormOverlay" class="fixed inset-0 storm-vignette opacity-0 transition-opacity duration-300"></div>
+        <div id="damageOverlay" class="fixed inset-0 damage-vignette opacity-0 transition-opacity duration-150"></div>
+
+        <!-- ======================= -->
+        <!--       EKRAN MENU        -->
+        <!-- ======================= -->
+        <div id="menuScreen" class="fixed inset-0 z-40 flex flex-col items-center justify-between p-4 sm:p-6 bg-slate-100/80 dark:bg-slate-950/85 hud-glass transition-colors duration-300">
+            <!-- Górny pasek w menu -->
+            <div class="w-full max-w-4xl flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 text-xs sm:text-sm font-semibold px-3 py-1.5 rounded-full bg-white/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 shadow-sm">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span>Battle Royale 2D</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="menuMusicBtn" class="p-2.5 sm:px-3 sm:py-2 rounded-xl bg-white/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 shadow hover:scale-105 active:scale-95 transition flex items-center gap-1.5 text-xs sm:text-sm font-semibold" title="Muzyka w tle">
+                        <span id="menuMusicIcon">🎵</span>
+                        <span class="hidden sm:inline" id="menuMusicText">Muzyka: WŁ</span>
+                    </button>
+                    <button id="menuSfxBtn" class="p-2.5 sm:px-3 sm:py-2 rounded-xl bg-white/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 shadow hover:scale-105 active:scale-95 transition flex items-center gap-1.5 text-xs sm:text-sm font-semibold" title="Efekty dźwiękowe">
+                        <span id="menuSfxIcon">🔊</span>
+                        <span class="hidden sm:inline" id="menuSfxText">SFX: WŁ</span>
+                    </button>
+                    <button id="menuThemeBtn" class="p-2.5 sm:px-3 sm:py-2 rounded-xl bg-white/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 shadow hover:scale-105 active:scale-95 transition flex items-center gap-1.5 text-xs sm:text-sm font-semibold" title="Przełącz motyw">
+                        <span id="menuThemeIcon">🌙</span>
+                        <span class="hidden sm:inline" id="menuThemeText">Ciemny</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Środek menu -->
+            <div class="flex flex-col items-center text-center max-w-2xl my-auto py-4">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-500/15 text-violet-700 dark:text-violet-300 border border-violet-500/30 text-xs font-bold uppercase tracking-wider mb-3">
+                    <span>⚡</span> Przetrwaj Burzę • Buduj • Zwyciężaj
+                </div>
+                <h1 class="text-4xl sm:text-6xl font-black tracking-tight bg-gradient-to-r from-sky-500 via-indigo-500 to-fuchsia-500 bg-clip-text text-transparent drop-shadow-sm">
+                    FORTZONE 2D
+                </h1>
+                <p class="mt-3 text-sm sm:text-base text-slate-600 dark:text-slate-300 max-w-lg leading-relaxed">
+                    Wyląduj na wyspie, zbieraj bronie o różnej rzadkości, apteczki i mikstury tarczy.
+                    Buduj drewniane ścianki, uciekaj przed kurczącą się Burzą i zostań ostatnim ocalałym!
+                </p>
+
+                <!-- Przycisk startu -->
+                <button id="playBtn" class="mt-6 px-10 py-4 rounded-2xl bg-gradient-to-r from-sky-500 via-indigo-600 to-violet-600 text-white font-extrabold text-lg sm:text-xl tracking-wide shadow-xl hover:scale-105 active:scale-95 transition btn-play-glow">
+                    ▶ GRAJ
+                </button>
+
+                <!-- Skrócone sterowanie -->
+                <div class="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-2 w-full text-left">
+                    <div class="p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-xs">
+                        <div class="font-bold text-sky-600 dark:text-sky-400">Ruch</div>
+                        <div class="text-slate-600 dark:text-slate-400">WASD / Strzałki / Joystick</div>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-xs">
+                        <div class="font-bold text-emerald-600 dark:text-emerald-400">Strzał i Cel</div>
+                        <div class="text-slate-600 dark:text-slate-400">Mysz / Prawy joystick</div>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-xs">
+                        <div class="font-bold text-amber-600 dark:text-amber-400">Budowanie</div>
+                        <div class="text-slate-600 dark:text-slate-400">Q / E / F (Drewno: 10)</div>
+                    </div>
+                    <div class="p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-xs">
+                        <div class="font-bold text-violet-600 dark:text-violet-400">Bronie / Ekwipunek</div>
+                        <div class="text-slate-600 dark:text-slate-400">1–4 / R przeładowanie</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Stopka z informacją o autorze -->
+            <footer class="w-full max-w-4xl flex flex-col sm:flex-row items-center justify-between gap-2 text-xs sm:text-sm text-slate-600 dark:text-slate-400 border-t border-slate-300/70 dark:border-slate-800 pt-3">
+                <div>
+                    Autor gry: <span class="font-bold text-slate-900 dark:text-white">Damian Kita</span>
+                </div>
+                <a href="https://linktr.ee/kitadamian" target="_blank" rel="noopener noreferrer"
+                   class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/90 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 font-semibold hover:underline hover:scale-105 transition">
+                    <span>🔗</span> https://linktr.ee/kitadamian
+                </a>
+            </footer>
+        </div>
+
+        <!-- ======================= -->
+        <!--         HUD GRY         -->
+        <!-- ======================= -->
+        <div id="hud" class="fixed inset-0 z-20 pointer-events-none hidden flex-col justify-between p-2 sm:p-4">
+            <!-- Górny pasek HUD -->
+            <div class="flex items-start justify-between gap-2 w-full">
+                <!-- Lewa: Statystyki -->
+                <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+                    <div class="px-3 py-1.5 rounded-xl bg-white/85 dark:bg-slate-900/85 border border-slate-200 dark:border-slate-700/80 hud-glass shadow flex items-center gap-2 text-xs sm:text-sm font-bold">
+                        <span>👥</span>
+                        <span>Żywi:</span>
+                        <span id="aliveCount" class="text-emerald-600 dark:text-emerald-400">16</span>
+                    </div>
+                    <div class="px-3 py-1.5 rounded-xl bg-white/85 dark:bg-slate-900/85 border border-slate-200 dark:border-slate-700/80 hud-glass shadow flex items-center gap-2 text-xs sm:text-sm font-bold">
+                        <span>💀</span>
+                        <span>Eliminacje:</span>
+                        <span id="killsCount" class="text-rose-600 dark:text-rose-400">0</span>
+                    </div>
+                    <div class="px-3 py-1.5 rounded-xl bg-white/85 dark:bg-slate-900/85 border border-slate-200 dark:border-slate-700/80 hud-glass shadow flex items-center gap-2 text-xs sm:text-sm font-bold">
+                        <span>🪵</span>
+                        <span id="woodCount" class="text-amber-600 dark:text-amber-400">120</span>
+                    </div>
+                    <div id="stormTimerBadge" class="px-3 py-1.5 rounded-xl bg-violet-600/90 text-white border border-violet-400/50 shadow flex items-center gap-1.5 text-xs sm:text-sm font-bold">
+                        <span>🌪️</span>
+                        <span id="stormTimerText">Burza: 25s</span>
+                    </div>
+                </div>
+
+                <!-- Prawa: Minimapa + przyciski -->
+                <div class="flex flex-col items-end gap-2">
+                    <div class="flex items-center gap-1.5 pointer-events-auto">
+                        <button id="hudMusicBtn" class="p-2 rounded-xl bg-white/85 dark:bg-slate-900/85 border border-slate-200 dark:border-slate-700/80 hud-glass shadow text-sm hover:scale-105 active:scale-95 transition" title="Muzyka w tle">🎵</button>
+                        <button id="hudSfxBtn" class="p-2 rounded-xl bg-white/85 dark:bg-slate-900/85 border border-slate-200 dark:border-slate-700/80 hud-glass shadow text-sm hover:scale-105 active:scale-95 transition" title="Efekty dźwiękowe">🔊</button>
+                        <button id="hudThemeBtn" class="p-2 rounded-xl bg-white/85 dark:bg-slate-900/85 border border-slate-200 dark:border-slate-700/80 hud-glass shadow text-sm hover:scale-105 active:scale-95 transition" title="Tryb ciemny/jasny">🌙</button>
+                        <button id="hudAuthorBtn" class="p-2 rounded-xl bg-white/85 dark:bg-slate-900/85 border border-slate-200 dark:border-slate-700/80 hud-glass shadow text-sm hover:scale-105 active:scale-95 transition" title="O autorze">ℹ️</button>
+                    </div>
+                    <!-- Minimapa -->
+                    <div class="relative rounded-2xl overflow-hidden border-2 border-white/70 dark:border-slate-700 shadow-lg bg-slate-900/80 w-24 h-24 sm:w-32 sm:h-32">
+                        <canvas id="minimapCanvas" width="140" height="140" class="w-full h-full"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Powiadomienie w grze (Toast) -->
+            <div id="toastBanner" class="self-center px-4 py-1.5 rounded-full bg-slate-900/85 text-white text-xs sm:text-sm font-semibold shadow-lg opacity-0 transition-opacity duration-200">
+                Podniesiono przedmiot
+            </div>
+
+            <!-- Dolny pasek HUD -->
+            <div class="flex flex-col items-center gap-2 w-full">
+                <!-- Paski HP i Tarczy + Broń -->
+                <div class="w-full max-w-xl flex flex-col sm:flex-row items-stretch sm:items-end justify-between gap-2 pointer-events-auto">
+                    <!-- HP & Shield -->
+                    <div class="flex-1 p-2.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 border border-slate-200 dark:border-slate-700/80 hud-glass shadow flex flex-col gap-1.5">
+                        <!-- Tarcza -->
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-bold w-6 text-sky-500">🛡️</span>
+                            <div class="flex-1 h-3 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                                <div id="shieldBar" class="h-full bg-gradient-to-r from-sky-400 to-cyan-400 transition-all duration-150" style="width: 50%"></div>
+                            </div>
+                            <span id="shieldText" class="text-xs font-bold w-9 text-right">50</span>
+                        </div>
+                        <!-- Zdrowie -->
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-bold w-6 text-emerald-500">❤️</span>
+                            <div class="flex-1 h-3.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                                <div id="hpBar" class="h-full bg-gradient-to-r from-emerald-500 to-green-400 transition-all duration-150" style="width: 100%"></div>
+                            </div>
+                            <span id="hpText" class="text-xs font-bold w-9 text-right">100</span>
+                        </div>
+                    </div>
+
+                    <!-- Sloty broni -->
+                    <div id="weaponSlots" class="flex items-center justify-center gap-1.5 p-1.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 border border-slate-200 dark:border-slate-700/80 hud-glass shadow">
+                        <!-- Generowane w JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ======================= -->
+        <!--  STEROWANIE MOBILNE     -->
+        <!-- ======================= -->
+        <div id="mobileControls" class="fixed inset-x-0 bottom-20 z-30 pointer-events-none hidden justify-between items-end px-4 sm:px-8">
+            <!-- Lewy joystick: Ruch -->
+            <div class="flex flex-col items-center gap-1 pointer-events-auto">
+                <div id="moveJoystick" class="joystick-base">
+                    <div id="moveKnob" class="joystick-knob"></div>
+                </div>
+            </div>
+
+            <!-- Prawy joystick: Celowanie/Strzał + przyciski akcji -->
+            <div class="flex flex-col items-end gap-2 pointer-events-auto">
+                <div class="flex items-center gap-2">
+                    <button id="mobileBuildBtn" class="px-3.5 py-2.5 rounded-2xl bg-amber-500/90 text-white font-bold text-xs shadow-lg border border-amber-300/70 active:scale-95">
+                        🧱 Ściana
+                    </button>
+                    <button id="mobileReloadBtn" class="px-3.5 py-2.5 rounded-2xl bg-slate-800/90 text-white font-bold text-xs shadow-lg border border-slate-600 active:scale-95">
+                        🔄 R
+                    </button>
+                </div>
+                <div id="aimJoystick" class="joystick-base">
+                    <div id="aimKnob" class="joystick-knob"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ======================= -->
+        <!--   MODAL O AUTORZE       -->
+        <!-- ======================= -->
+        <div id="authorModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/70 hud-glass">
+            <div class="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-6 shadow-2xl text-center">
+                <div class="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-br from-sky-500 to-violet-600 flex items-center justify-center text-2xl text-white shadow-lg mb-3">
+                    👨‍💻
+                </div>
+                <h2 class="text-xl font-black">O autorze</h2>
+                <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                    Twórca gry <strong>FortZone 2D</strong>:
+                </p>
+                <p class="text-lg font-extrabold text-indigo-600 dark:text-indigo-400 mt-1">Damian Kita</p>
+                <a href="https://linktr.ee/kitadamian" target="_blank" rel="noopener noreferrer"
+                   class="mt-4 inline-flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition">
+                    🔗 https://linktr.ee/kitadamian
+                </a>
+                <button id="closeAuthorModal" class="mt-3 w-full py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 font-semibold text-sm transition">
+                    Zamknij
+                </button>
+            </div>
+        </div>
+
+        <!-- ======================= -->
+        <!--   EKRAN KOŃCA GRY       -->
+        <!-- ======================= -->
+        <div id="gameOverScreen" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/75 hud-glass">
+            <div class="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-6 sm:p-8 shadow-2xl text-center">
+                <div id="endEmoji" class="text-5xl mb-2">🏆</div>
+                <h2 id="endTitle" class="text-3xl font-black tracking-tight">KRÓLEWSKIE ZWYCIĘSTWO!</h2>
+                <p id="endSubtitle" class="mt-2 text-sm text-slate-600 dark:text-slate-300">Zostałeś ostatnim ocalałym na wyspie.</p>
+                <div class="mt-5 grid grid-cols-2 gap-3">
+                    <div class="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800">
+                        <div class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Eliminacje</div>
+                        <div id="endKills" class="text-2xl font-black text-rose-500">0</div>
+                    </div>
+                    <div class="p-3 rounded-2xl bg-slate-100 dark:bg-slate-800">
+                        <div class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Miejsce</div>
+                        <div id="endPlace" class="text-2xl font-black text-sky-500">#1</div>
+                    </div>
+                </div>
+                <div class="mt-6 flex flex-col gap-2">
+                    <button id="restartBtn" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-500 to-violet-600 text-white font-extrabold text-base shadow-lg hover:scale-[1.02] active:scale-95 transition">
+                        🔄 Zagraj ponownie
+                    </button>
+                    <button id="backToMenuBtn" class="w-full py-2.5 rounded-2xl bg-slate-200 dark:bg-slate-800 font-bold text-sm hover:bg-slate-300 dark:hover:bg-slate-700 transition">
+                        Wróć do menu
+                    </button>
+                </div>
+                <p class="mt-4 text-xs text-slate-500 dark:text-slate-400">
+                    Autor: <a href="https://linktr.ee/kitadamian" target="_blank" rel="noopener noreferrer" class="text-indigo-500 font-semibold hover:underline">Damian Kita</a>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    (() => {
+        'use strict';
+
+        // ============================================================
+        // 1. AUDIO ENGINE (Web Audio API: muzyka proceduralna + SFX)
+        // ============================================================
+        const AudioEngine = {
+            ctx: null,
+            musicEnabled: true,
+            sfxEnabled: true,
+            musicTimer: null,
+            step: 0,
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        this.ctx = new AudioCtx();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+            },
+
+            startMusic() {
+                this.init();
+                if (this.musicTimer) return;
+                // Subtelny, energiczny motyw synthwave w tle
+                const bassNotes = [110, 110, 146.83, 130.81, 98, 98, 130.81, 146.83];
+                const leadNotes = [440, 523.25, 587.33, 523.25, 392, 440, 523.25, 659.25];
+                this.musicTimer = setInterval(() => {
+                    if (!this.musicEnabled || !this.ctx || this.ctx.state !== 'running') return;
+                    const now = this.ctx.currentTime;
+                    const idx = this.step % bassNotes.length;
+
+                    // Bas
+                    const bass = this.ctx.createOscillator();
+                    const bassGain = this.ctx.createGain();
+                    bass.type = 'triangle';
+                    bass.frequency.setValueAtTime(bassNotes[idx], now);
+                    bassGain.gain.setValueAtTime(0.035, now);
+                    bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+                    bass.connect(bassGain);
+                    bassGain.connect(this.ctx.destination);
+                    bass.start(now);
+                    bass.stop(now + 0.25);
+
+                    // Delikatna melodia co drugi krok
+                    if (this.step % 2 === 0) {
+                        const lead = this.ctx.createOscillator();
+                        const leadGain = this.ctx.createGain();
+                        lead.type = 'sine';
+                        lead.frequency.setValueAtTime(leadNotes[idx], now);
+                        leadGain.gain.setValueAtTime(0.018, now);
+                        leadGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+                        lead.connect(leadGain);
+                        leadGain.connect(this.ctx.destination);
+                        lead.start(now);
+                        lead.stop(now + 0.36);
+                    }
+                    this.step++;
+                }, 280);
+            },
+
+            playShot(weaponType = 'ar') {
+                if (!this.sfxEnabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                if (weaponType === 'shotgun') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(190, now);
+                    osc.frequency.exponentialRampToValueAtTime(45, now + 0.14);
+                    gain.gain.setValueAtTime(0.11, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+                    osc.connect(gain); gain.connect(this.ctx.destination);
+                    osc.start(now); osc.stop(now + 0.15);
+                } else if (weaponType === 'smg') {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(340, now);
+                    osc.frequency.exponentialRampToValueAtTime(120, now + 0.06);
+                    gain.gain.setValueAtTime(0.055, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+                    osc.connect(gain); gain.connect(this.ctx.destination);
+                    osc.start(now); osc.stop(now + 0.07);
+                } else if (weaponType === 'sniper') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(520, now);
+                    osc.frequency.exponentialRampToValueAtTime(55, now + 0.22);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+                    osc.connect(gain); gain.connect(this.ctx.destination);
+                    osc.start(now); osc.stop(now + 0.23);
+                } else {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(280, now);
+                    osc.frequency.exponentialRampToValueAtTime(85, now + 0.08);
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                    osc.connect(gain); gain.connect(this.ctx.destination);
+                    osc.start(now); osc.stop(now + 0.09);
+                }
+            },
+
+            playHit() {
+                if (!this.sfxEnabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(640, now);
+                osc.frequency.exponentialRampToValueAtTime(280, now + 0.05);
+                gain.gain.setValueAtTime(0.06, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(now); osc.stop(now + 0.06);
+            },
+
+            playBuild() {
+                if (!this.sfxEnabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(160, now);
+                osc.frequency.exponentialRampToValueAtTime(260, now + 0.08);
+                gain.gain.setValueAtTime(0.07, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(now); osc.stop(now + 0.09);
+            },
+
+            playPickup() {
+                if (!this.sfxEnabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(520, now);
+                osc.frequency.setValueAtTime(780, now + 0.06);
+                gain.gain.setValueAtTime(0.08, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(now); osc.stop(now + 0.16);
+            },
+
+            playDamage() {
+                if (!this.sfxEnabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(140, now);
+                osc.frequency.exponentialRampToValueAtTime(60, now + 0.12);
+                gain.gain.setValueAtTime(0.09, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                osc.start(now); osc.stop(now + 0.13);
+            },
+
+            playEnd(win) {
+                if (!this.sfxEnabled || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const notes = win ? [523.25, 659.25, 783.99, 1046.5] : [260, 220, 180, 140];
+                notes.forEach((freq, i) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = win ? 'triangle' : 'sawtooth';
+                    osc.frequency.setValueAtTime(freq, now + i * 0.12);
+                    gain.gain.setValueAtTime(0.09, now + i * 0.12);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.12 + 0.25);
+                    osc.connect(gain); gain.connect(this.ctx.destination);
+                    osc.start(now + i * 0.12);
+                    osc.stop(now + i * 0.12 + 0.26);
+                });
+            }
+        };
+
+        // ============================================================
+        // 2. KONFIGURACJA GRY I BRONI
+        // ============================================================
+        const WORLD_SIZE = 2400;
+        const BOT_COUNT = 15;
+        const WALL_COST = 10;
+        const WALL_HP = 120;
+
+        const RARITY_COLORS = {
+            common: '#94a3b8',
+            uncommon: '#22c55e',
+            rare: '#3b82f6',
+            epic: '#a855f7',
+            legendary: '#f59e0b'
+        };
+
+        const WEAPON_TEMPLATES = {
+            ar: {
+                id: 'ar',
+                name: 'Karabin',
+                icon: '🔫',
+                damage: 19,
+                fireRate: 0.17,
+                bulletSpeed: 980,
+                spread: 0.055,
+                pellets: 1,
+                magSize: 28,
+                reloadTime: 1.4,
+                range: 720
+            },
+            shotgun: {
+                id: 'shotgun',
+                name: 'Strzelba',
+                icon: '💥',
+                damage: 14,
+                fireRate: 0.62,
+                bulletSpeed: 760,
+                spread: 0.26,
+                pellets: 5,
+                magSize: 6,
+                reloadTime: 1.6,
+                range: 340
+            },
+            smg: {
+                id: 'smg',
+                name: 'PM',
+                icon: '⚡',
+                damage: 12,
+                fireRate: 0.095,
+                bulletSpeed: 880,
+                spread: 0.11,
+                pellets: 1,
+                magSize: 34,
+                reloadTime: 1.25,
+                range: 520
+            },
+            sniper: {
+                id: 'sniper',
+                name: 'Snajper',
+                icon: '🎯',
+                damage: 62,
+                fireRate: 1.05,
+                bulletSpeed: 1380,
+                spread: 0.01,
+                pellets: 1,
+                magSize: 5,
+                reloadTime: 1.9,
+                range: 1050
+            }
+        };
+
+        function createWeapon(type, rarity = 'common') {
+            const base = WEAPON_TEMPLATES[type];
+            const mult = { common: 1, uncommon: 1.12, rare: 1.25, epic: 1.38, legendary: 1.55 }[rarity] || 1;
+            return {
+                ...base,
+                rarity,
+                damage: Math.round(base.damage * mult),
+                ammo: base.magSize,
+                reloading: false,
+                reloadProgress: 0
+            };
+        }
+
+        // ============================================================
+        // 3. ELEMENTY DOM I STAN UI
+        // ============================================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const miniCanvas = document.getElementById('minimapCanvas');
+        const mctx = miniCanvas.getContext('2d');
+
+        const menuScreen = document.getElementById('menuScreen');
+        const hud = document.getElementById('hud');
+        const mobileControls = document.getElementById('mobileControls');
+        const gameOverScreen = document.getElementById('gameOverScreen');
+        const authorModal = document.getElementById('authorModal');
+        const stormOverlay = document.getElementById('stormOverlay');
+        const damageOverlay = document.getElementById('damageOverlay');
+        const toastBanner = document.getElementById('toastBanner');
+
+        let isDarkMode = true;
+        let isGameRunning = false;
+        let toastTimeout = null;
+
+        function showToast(text) {
+            toastBanner.textContent = text;
+            toastBanner.style.opacity = '1';
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toastBanner.style.opacity = '0';
+            }, 1700);
+        }
+
+        function applyTheme() {
+            const html = document.documentElement;
+            if (isDarkMode) {
+                html.classList.add('dark');
+                document.getElementById('menuThemeIcon').textContent = '🌙';
+                document.getElementById('menuThemeText').textContent = 'Ciemny';
+                document.getElementById('hudThemeBtn').textContent = '🌙';
+            } else {
+                html.classList.remove('dark');
+                document.getElementById('menuThemeIcon').textContent = '☀️';
+                document.getElementById('menuThemeText').textContent = 'Jasny';
+                document.getElementById('hudThemeBtn').textContent = '☀️';
+            }
+        }
+
+        function toggleTheme() {
+            isDarkMode = !isDarkMode;
+            applyTheme();
+        }
+
+        function updateAudioUI() {
+            document.getElementById('menuMusicIcon').textContent = AudioEngine.musicEnabled ? '🎵' : '🔇';
+            document.getElementById('menuMusicText').textContent = AudioEngine.musicEnabled ? 'Muzyka: WŁ' : 'Muzyka: WYŁ';
+            document.getElementById('hudMusicBtn').textContent = AudioEngine.musicEnabled ? '🎵' : '🔇';
+
+            document.getElementById('menuSfxIcon').textContent = AudioEngine.sfxEnabled ? '🔊' : '🔈';
+            document.getElementById('menuSfxText').textContent = AudioEngine.sfxEnabled ? 'SFX: WŁ' : 'SFX: WYŁ';
+            document.getElementById('hudSfxBtn').textContent = AudioEngine.sfxEnabled ? '🔊' : '🔈';
+        }
+
+        function toggleMusic() {
+            AudioEngine.musicEnabled = !AudioEngine.musicEnabled;
+            if (AudioEngine.musicEnabled) AudioEngine.startMusic();
+            updateAudioUI();
+        }
+
+        function toggleSfx() {
+            AudioEngine.sfxEnabled = !AudioEngine.sfxEnabled;
+            AudioEngine.init();
+            updateAudioUI();
+        }
+
+        document.getElementById('menuThemeBtn').addEventListener('click', toggleTheme);
+        document.getElementById('hudThemeBtn').addEventListener('click', toggleTheme);
+        document.getElementById('menuMusicBtn').addEventListener('click', toggleMusic);
+        document.getElementById('hudMusicBtn').addEventListener('click', toggleMusic);
+        document.getElementById('menuSfxBtn').addEventListener('click', toggleSfx);
+        document.getElementById('hudSfxBtn').addEventListener('click', toggleSfx);
+
+        document.getElementById('hudAuthorBtn').addEventListener('click', () => {
+            authorModal.classList.remove('hidden');
+            authorModal.classList.add('flex');
+        });
+        document.getElementById('closeAuthorModal').addEventListener('click', () => {
+            authorModal.classList.add('hidden');
+            authorModal.classList.remove('flex');
+        });
+
+        // ============================================================
+        // 4. STAN ŚWIATA GRY
+        // ============================================================
+        let player = null;
+        let bots = [];
+        let bullets = [];
+        let obstacles = []; // drzewa, skały, budynki
+        let walls = [];     // ścianki gracza/botów
+        let loot = [];
+        let particles = [];
+        let storm = null;
+        let kills = 0;
+        let camera = { x: 0, y: 0 };
+        let lastTime = 0;
+
+        // Sterowanie
+        const keys = {};
+        const mouse = { x: 0, y: 0, down: false };
+        const moveStick = { active: false, id: null, dx: 0, dy: 0 };
+        const aimStick = { active: false, id: null, dx: 0, dy: 0 };
+
+        function isTouchDevice() {
+            return ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+        }
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function dist(x1, y1, x2, y2) {
+            return Math.hypot(x2 - x1, y2 - y1);
+        }
+
+        function clamp(v, min, max) {
+            return Math.max(min, Math.min(max, v));
+        }
+
+        // ============================================================
+        // 5. GENEROWANIE MAPY
+        // ============================================================
+        function generateWorld() {
+            obstacles = [];
+            walls = [];
+            bullets = [];
+            loot = [];
+            particles = [];
+            bots = [];
+            kills = 0;
+
+            // Drzewa
+            for (let i = 0; i < 65; i++) {
+                obstacles.push({
+                    type: 'tree',
+                    x: 120 + Math.random() * (WORLD_SIZE - 240),
+                    y: 120 + Math.random() * (WORLD_SIZE - 240),
+                    r: 28 + Math.random() * 14,
+                    hp: 100
+                });
+            }
+
+            // Skały
+            for (let i = 0; i < 40; i++) {
+                obstacles.push({
+                    type: 'rock',
+                    x: 120 + Math.random() * (WORLD_SIZE - 240),
+                    y: 120 + Math.random() * (WORLD_SIZE - 240),
+                    r: 24 + Math.random() * 16,
+                    hp: 180
+                });
+            }
+
+            // Budynki (proste prostokąty z dachem)
+            for (let i = 0; i < 12; i++) {
+                const w = 120 + Math.random() * 90;
+                const h = 100 + Math.random() * 80;
+                obstacles.push({
+                    type: 'building',
+                    x: 200 + Math.random() * (WORLD_SIZE - 400),
+                    y: 200 + Math.random() * (WORLD_SIZE - 400),
+                    w, h,
+                    r: Math.max(w, h) * 0.5
+                });
+            }
+
+            // Łupy
+            const weaponTypes = ['ar', 'shotgun', 'smg', 'sniper'];
+            const rarities = ['common', 'common', 'uncommon', 'uncommon', 'rare', 'epic', 'legendary'];
+            for (let i = 0; i < 75; i++) {
+                const roll = Math.random();
+                const lx = 120 + Math.random() * (WORLD_SIZE - 240);
+                const ly = 120 + Math.random() * (WORLD_SIZE - 240);
+                if (roll < 0.42) {
+                    const wt = weaponTypes[Math.floor(Math.random() * weaponTypes.length)];
+                    const rar = rarities[Math.floor(Math.random() * rarities.length)];
+                    loot.push({ type: 'weapon', weapon: createWeapon(wt, rar), x: lx, y: ly, r: 16 });
+                } else if (roll < 0.62) {
+                    loot.push({ type: 'medkit', x: lx, y: ly, r: 15, amount: 40 });
+                } else if (roll < 0.80) {
+                    loot.push({ type: 'shield', x: lx, y: ly, r: 15, amount: 35 });
+                } else {
+                    loot.push({ type: 'wood', x: lx, y: ly, r: 14, amount: 35 });
+                }
+            }
+
+            // Burza (Storm)
+            storm = {
+                x: WORLD_SIZE / 2 + (Math.random() - 0.5) * 400,
+                y: WORLD_SIZE / 2 + (Math.random() - 0.5) * 400,
+                radius: WORLD_SIZE * 0.68,
+                targetRadius: WORLD_SIZE * 0.10,
+                shrinkRate: 11.5,
+                damagePerSec: 4.5,
+                phaseTimer: 20,
+                shrinking: false
+            };
+
+            // Gracz
+            player = {
+                id: 'player',
+                isPlayer: true,
+                x: WORLD_SIZE / 2,
+                y: WORLD_SIZE / 2,
+                r: 18,
+                angle: 0,
+                speed: 255,
+                hp: 100,
+                maxHp: 100,
+                shield: 50,
+                maxShield: 100,
+                wood: 120,
+                alive: true,
+                fireCooldown: 0,
+                buildCooldown: 0,
+                inventory: [
+                    createWeapon('ar', 'common'),
+                    createWeapon('shotgun', 'common'),
+                    createWeapon('smg', 'uncommon'),
+                    createWeapon('sniper', 'rare')
+                ],
+                activeSlot: 0
+            };
+
+            // Boty AI
+            const botNames = ['Wilk', 'Kruk', 'Burza', 'Marek', 'Kasia', 'Ninja', 'Snajper', 'Sokol', 'Błysk', 'Tytan', 'Cień', 'Piorun', 'Duch', 'Kowalski', 'Vortex'];
+            for (let i = 0; i < BOT_COUNT; i++) {
+                const ang = (Math.PI * 2 * i) / BOT_COUNT + Math.random() * 0.3;
+                const d = 420 + Math.random() * 680;
+                const bx = clamp(WORLD_SIZE / 2 + Math.cos(ang) * d, 100, WORLD_SIZE - 100);
+                const by = clamp(WORLD_SIZE / 2 + Math.sin(ang) * d, 100, WORLD_SIZE - 100);
+                const wt = weaponTypes[Math.floor(Math.random() * weaponTypes.length)];
+                const rar = rarities[Math.floor(Math.random() * 4)];
+                bots.push({
+                    id: 'bot_' + i,
+                    name: botNames[i % botNames.length],
+                    isPlayer: false,
+                    x: bx,
+                    y: by,
+                    r: 18,
+                    angle: Math.random() * Math.PI * 2,
+                    speed: 195 + Math.random() * 25,
+                    hp: 100,
+                    maxHp: 100,
+                    shield: Math.random() < 0.5 ? 25 : 0,
+                    maxShield: 100,
+                    wood: 60,
+                    alive: true,
+                    fireCooldown: Math.random() * 0.5,
+                    buildCooldown: 0,
+                    weapon: createWeapon(wt, rar),
+                    wanderAngle: Math.random() * Math.PI * 2,
+                    aiTimer: 0
+                });
+            }
+
+            renderWeaponSlots();
+        }
+
+        // ============================================================
+        // 6. AKCJE: STRZAŁ, BUDOWANIE, PRZEŁADOWANIE
+        // ============================================================
+        function getActiveWeapon(entity) {
+            return entity.isPlayer ? entity.inventory[entity.activeSlot] : entity.weapon;
+        }
+
+        function fireWeapon(entity) {
+            if (!entity.alive || entity.fireCooldown > 0) return;
+            const w = getActiveWeapon(entity);
+            if (!w || w.reloading) return;
+            if (w.ammo <= 0) {
+                startReload(entity);
+                return;
+            }
+
+            w.ammo--;
+            entity.fireCooldown = w.fireRate;
+
+            for (let i = 0; i < w.pellets; i++) {
+                const spread = (Math.random() - 0.5) * w.spread;
+                const ang = entity.angle + spread;
+                bullets.push({
+                    x: entity.x + Math.cos(ang) * (entity.r + 8),
+                    y: entity.y + Math.sin(ang) * (entity.r + 8),
+                    vx: Math.cos(ang) * w.bulletSpeed,
+                    vy: Math.sin(ang) * w.bulletSpeed,
+                    damage: w.damage,
+                    ownerId: entity.id,
+                    ownerIsPlayer: entity.isPlayer,
+                    distLeft: w.range,
+                    color: RARITY_COLORS[w.rarity] || '#facc15'
+                });
+            }
+
+            if (entity.isPlayer) {
+                AudioEngine.playShot(w.id);
+                renderWeaponSlots();
+            } else if (dist(entity.x, entity.y, player.x, player.y) < 550) {
+                AudioEngine.playShot(w.id);
+            }
+
+            if (w.ammo === 0) startReload(entity);
+        }
+
+        function startReload(entity) {
+            const w = getActiveWeapon(entity);
+            if (!w || w.reloading || w.ammo === w.magSize) return;
+            w.reloading = true;
+            w.reloadProgress = w.reloadTime;
+            if (entity.isPlayer) {
+                showToast(`Przeładowanie: ${w.name}...`);
+                renderWeaponSlots();
+            }
+        }
+
+        function buildWall(entity) {
+            if (!entity.alive || entity.buildCooldown > 0 || entity.wood < WALL_COST) return;
+            const d = 56;
+            const wx = entity.x + Math.cos(entity.angle) * d;
+            const wy = entity.y + Math.sin(entity.angle) * d;
+            const wallAngle = entity.angle + Math.PI / 2;
+
+            walls.push({
+                x: wx,
+                y: wy,
+                angle: wallAngle,
+                length: 76,
+                thickness: 14,
+                hp: WALL_HP,
+                maxHp: WALL_HP,
+                ownerId: entity.id
+            });
+
+            entity.wood -= WALL_COST;
+            entity.buildCooldown = 0.28;
+            spawnParticles(wx, wy, '#d97706', 8);
+
+            if (entity.isPlayer) {
+                AudioEngine.playBuild();
+                showToast('Postawiono drewnianą ścianę (-10 drewna)');
+            }
+        }
+
+        function spawnParticles(x, y, color, count = 6) {
+            for (let i = 0; i < count; i++) {
+                const a = Math.random() * Math.PI * 2;
+                const sp = 50 + Math.random() * 140;
+                particles.push({
+                    x, y,
+                    vx: Math.cos(a) * sp,
+                    vy: Math.sin(a) * sp,
+                    life: 0.25 + Math.random() * 0.25,
+                    maxLife: 0.5,
+                    color,
+                    r: 3 + Math.random() * 3
+                });
+            }
+        }
+
+        function applyDamage(target, amount, attackerIsPlayer = false) {
+            if (!target.alive) return;
+            let rem = amount;
+            if (target.shield > 0) {
+                const absorbed = Math.min(target.shield, rem);
+                target.shield -= absorbed;
+                rem -= absorbed;
+            }
+            if (rem > 0) target.hp -= rem;
+
+            spawnParticles(target.x, target.y, '#ef4444', 5);
+
+            if (target.isPlayer) {
+                AudioEngine.playDamage();
+                damageOverlay.style.opacity = '0.85';
+                setTimeout(() => { damageOverlay.style.opacity = '0'; }, 140);
+            } else if (attackerIsPlayer) {
+                AudioEngine.playHit();
+            }
+
+            if (target.hp <= 0) {
+                target.hp = 0;
+                target.alive = false;
+                spawnParticles(target.x, target.y, '#f59e0b', 16);
+                // Zostaw łup po eliminacji
+                loot.push({ type: 'wood', x: target.x + 12, y: target.y, r: 14, amount: 40 });
+                loot.push({ type: 'medkit', x: target.x - 12, y: target.y, r: 15, amount: 35 });
+
+                if (attackerIsPlayer && !target.isPlayer) {
+                    kills++;
+                    showToast(`Eliminacja! (${target.name})`);
+                }
+                if (target.isPlayer) {
+                    endGame(false);
+                } else {
+                    checkVictory();
+                }
+            }
+        }
+
+        function checkVictory() {
+            const aliveBots = bots.filter(b => b.alive).length;
+            if (player.alive && aliveBots === 0) {
+                endGame(true);
+            }
+        }
+
+        // ============================================================
+        // 7. KOLIZJE Z PRZESZKODAMI I ŚCIANAMI
+        // ============================================================
+        function resolveCircleObstacle(entity, obs) {
+            if (obs.type === 'building') {
+                const closestX = clamp(entity.x, obs.x - obs.w / 2, obs.x + obs.w / 2);
+                const closestY = clamp(entity.y, obs.y - obs.h / 2, obs.y + obs.h / 2);
+                const dx = entity.x - closestX;
+                const dy = entity.y - closestY;
+                const d = Math.hypot(dx, dy);
+                if (d < entity.r && d > 0.001) {
+                    const push = entity.r - d;
+                    entity.x += (dx / d) * push;
+                    entity.y += (dy / d) * push;
+                }
+            } else {
+                const dx = entity.x - obs.x;
+                const dy = entity.y - obs.y;
+                const d = Math.hypot(dx, dy);
+                const minDist = entity.r + obs.r * 0.65;
+                if (d < minDist && d > 0.001) {
+                    const push = minDist - d;
+                    entity.x += (dx / d) * push;
+                    entity.y += (dy / d) * push;
+                }
+            }
+        }
+
+        function pointHitsWall(px, py, wall) {
+            const dx = px - wall.x;
+            const dy = py - wall.y;
+            const cos = Math.cos(-wall.angle);
+            const sin = Math.sin(-wall.angle);
+            const lx = dx * cos - dy * sin;
+            const ly = dx * sin + dy * cos;
+            return Math.abs(lx) <= wall.length / 2 + 4 && Math.abs(ly) <= wall.thickness / 2 + 4;
+        }
+
+        function pointHitsObstacle(px, py, obs) {
+            if (obs.type === 'building') {
+                return px >= obs.x - obs.w / 2 && px <= obs.x + obs.w / 2 && py >= obs.y - obs.h / 2 && py <= obs.y + obs.h / 2;
+            }
+            return dist(px, py, obs.x, obs.y) <= obs.r * 0.68;
+        }
+
+        // ============================================================
+        // 8. PĘTLA AKTUALIZACJI GRY
+        // ============================================================
+        function update(dt) {
+            if (!isGameRunning) return;
+
+            // Burza
+            if (storm.phaseTimer > 0) {
+                storm.phaseTimer -= dt;
+                if (storm.phaseTimer <= 0) storm.shrinking = true;
+            } else if (storm.shrinking && storm.radius > storm.targetRadius) {
+                storm.radius = Math.max(storm.targetRadius, storm.radius - storm.shrinkRate * dt);
+            }
+
+            // Ruch gracza
+            if (player.alive) {
+                let mx = 0, my = 0;
+                if (keys['KeyW'] || keys['ArrowUp']) my -= 1;
+                if (keys['KeyS'] || keys['ArrowDown']) my += 1;
+                if (keys['KeyA'] || keys['ArrowLeft']) mx -= 1;
+                if (keys['KeyD'] || keys['ArrowRight']) mx += 1;
+
+                if (moveStick.active) {
+                    mx = moveStick.dx;
+                    my = moveStick.dy;
+                }
+
+                const mag = Math.hypot(mx, my);
+                if (mag > 0.01) {
+                    const norm = Math.min(1, mag);
+                    player.x += (mx / mag) * player.speed * norm * dt;
+                    player.y += (my / mag) * player.speed * norm * dt;
+                }
+
+                player.x = clamp(player.x, 30, WORLD_SIZE - 30);
+                player.y = clamp(player.y, 30, WORLD_SIZE - 30);
+
+                // Celowanie
+                if (aimStick.active && Math.hypot(aimStick.dx, aimStick.dy) > 0.15) {
+                    player.angle = Math.atan2(aimStick.dy, aimStick.dx);
+                    fireWeapon(player);
+                } else {
+                    const wx = mouse.x + camera.x;
+                    const wy = mouse.y + camera.y;
+                    player.angle = Math.atan2(wy - player.y, wx - player.x);
+                    if (mouse.down) fireWeapon(player);
+                }
+
+                // Cooldowny & przeładowanie
+                if (player.fireCooldown > 0) player.fireCooldown -= dt;
+                if (player.buildCooldown > 0) player.buildCooldown -= dt;
+                const pw = getActiveWeapon(player);
+                if (pw && pw.reloading) {
+                    pw.reloadProgress -= dt;
+                    if (pw.reloadProgress <= 0) {
+                        pw.reloading = false;
+                        pw.ammo = pw.magSize;
+                        renderWeaponSlots();
+                    }
+                }
+
+                // Kolizje z przeszkodami
+                for (const obs of obstacles) resolveCircleObstacle(player, obs);
+
+                // Obrażenia od burzy
+                const inStorm = dist(player.x, player.y, storm.x, storm.y) > storm.radius;
+                stormOverlay.style.opacity = inStorm ? '0.9' : '0';
+                if (inStorm) {
+                    applyDamage(player, storm.damagePerSec * dt, false);
+                }
+
+                // Zbieranie łupów
+                for (let i = loot.length - 1; i >= 0; i--) {
+                    const item = loot[i];
+                    if (dist(player.x, player.y, item.x, item.y) < player.r + item.r + 6) {
+                        if (item.type === 'medkit') {
+                            player.hp = Math.min(player.maxHp, player.hp + item.amount);
+                            showToast(`+${item.amount} Zdrowia`);
+                        } else if (item.type === 'shield') {
+                            player.shield = Math.min(player.maxShield, player.shield + item.amount);
+                            showToast(`+${item.amount} Tarczy`);
+                        } else if (item.type === 'wood') {
+                            player.wood += item.amount;
+                            showToast(`+${item.amount} Drewna`);
+                        } else if (item.type === 'weapon') {
+                            player.inventory[player.activeSlot] = item.weapon;
+                            renderWeaponSlots();
+                            showToast(`Podniesiono: ${item.weapon.name} (${item.weapon.rarity})`);
+                        }
+                        AudioEngine.playPickup();
+                        loot.splice(i, 1);
+                    }
+                }
+            }
+
+            // Aktualizacja Botów AI
+            for (const bot of bots) {
+                if (!bot.alive) continue;
+                if (bot.fireCooldown > 0) bot.fireCooldown -= dt;
+                if (bot.buildCooldown > 0) bot.buildCooldown -= dt;
+                if (bot.weapon.reloading) {
+                    bot.weapon.reloadProgress -= dt;
+                    if (bot.weapon.reloadProgress <= 0) {
+                        bot.weapon.reloading = false;
+                        bot.weapon.ammo = bot.weapon.magSize;
+                    }
+                }
+
+                bot.aiTimer -= dt;
+                const distToStormCenter = dist(bot.x, bot.y, storm.x, storm.y);
+                let moveAngle = bot.wanderAngle;
+
+                // Ucieczka przed burzą
+                if (distToStormCenter > storm.radius - 70) {
+                    moveAngle = Math.atan2(storm.y - bot.y, storm.x - bot.x);
+                } else {
+                    // Szukaj najbliższego celu
+                    let nearest = null;
+                    let bestD = 420;
+                    if (player.alive) {
+                        const dp = dist(bot.x, bot.y, player.x, player.y);
+                        if (dp < bestD) { bestD = dp; nearest = player; }
+                    }
+                    for (const other of bots) {
+                        if (!other.alive || other.id === bot.id) continue;
+                        const d2 = dist(bot.x, bot.y, other.x, other.y);
+                        if (d2 < bestD) { bestD = d2; nearest = other; }
+                    }
+
+                    if (nearest) {
+                        bot.angle = Math.atan2(nearest.y - bot.y, nearest.x - bot.x);
+                        if (bestD > 200) moveAngle = bot.angle;
+                        else moveAngle = bot.angle + Math.PI / 2;
+
+                        if (Math.random() < 0.045) fireWeapon(bot);
+                        if (bot.hp < 50 && bot.wood >= WALL_COST && Math.random() < 0.015) {
+                            buildWall(bot);
+                        }
+                    } else if (bot.aiTimer <= 0) {
+                        bot.wanderAngle = Math.random() * Math.PI * 2;
+                        bot.aiTimer = 1.5 + Math.random() * 2;
+                        moveAngle = bot.wanderAngle;
+                    }
+                }
+
+                bot.x += Math.cos(moveAngle) * bot.speed * dt;
+                bot.y += Math.sin(moveAngle) * bot.speed * dt;
+                bot.x = clamp(bot.x, 30, WORLD_SIZE - 30);
+                bot.y = clamp(bot.y, 30, WORLD_SIZE - 30);
+
+                for (const obs of obstacles) resolveCircleObstacle(bot, obs);
+
+                if (distToStormCenter > storm.radius) {
+                    applyDamage(bot, storm.damagePerSec * dt, false);
+                }
+            }
+
+            // Pociski
+            for (let i = bullets.length - 1; i >= 0; i--) {
+                const b = bullets[i];
+                const stepX = b.vx * dt;
+                const stepY = b.vy * dt;
+                b.x += stepX;
+                b.y += stepY;
+                b.distLeft -= Math.hypot(stepX, stepY);
+
+                let hit = false;
+
+                // Trafienie w ścianki
+                for (let j = walls.length - 1; j >= 0; j--) {
+                    const w = walls[j];
+                    if (pointHitsWall(b.x, b.y, w)) {
+                        w.hp -= b.damage;
+                        spawnParticles(b.x, b.y, '#d97706', 4);
+                        if (w.hp <= 0) walls.splice(j, 1);
+                        hit = true;
+                        break;
+                    }
+                }
+
+                // Trafienie w przeszkody
+                if (!hit) {
+                    for (const obs of obstacles) {
+                        if (pointHitsObstacle(b.x, b.y, obs)) {
+                            spawnParticles(b.x, b.y, obs.type === 'tree' ? '#16a34a' : '#94a3b8', 3);
+                            hit = true;
+                            break;
+                        }
+                    }
+                }
+
+                // Trafienie w gracza
+                if (!hit && player.alive && b.ownerId !== player.id) {
+                    if (dist(b.x, b.y, player.x, player.y) < player.r + 3) {
+                        applyDamage(player, b.damage, false);
+                        hit = true;
+                    }
+                }
+
+                // Trafienie w boty
+                if (!hit) {
+                    for (const bot of bots) {
+                        if (!bot.alive || b.ownerId === bot.id) continue;
+                        if (dist(b.x, b.y, bot.x, bot.y) < bot.r + 3) {
+                            applyDamage(bot, b.damage, b.ownerIsPlayer);
+                            hit = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (hit || b.distLeft <= 0) {
+                    bullets.splice(i, 1);
+                }
+            }
+
+            // Cząsteczki
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.life -= dt;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            // Kamera
+            camera.x = clamp(player.x - canvas.width / 2, 0, Math.max(0, WORLD_SIZE - canvas.width));
+            camera.y = clamp(player.y - canvas.height / 2, 0, Math.max(0, WORLD_SIZE - canvas.height));
+
+            updateHUD();
+        }
+
+        // ============================================================
+        // 9. RENDEROWANIE ŚWIATA I MINIMAPY
+        // ============================================================
+        function render() {
+            const w = canvas.width;
+            const h = canvas.height;
+            ctx.clearRect(0, 0, w, h);
+
+            // Kolory zależne od trybu ciemnego/jasnego
+            const bgColor = isDarkMode ? '#0f172a' : '#d9f99d';
+            const gridColor = isDarkMode ? 'rgba(148, 163, 184, 0.08)' : 'rgba(21, 128, 61, 0.12)';
+            const treeColor = isDarkMode ? '#14532d' : '#16a34a';
+            const treeTop = isDarkMode ? '#166534' : '#22c55e';
+            const rockColor = isDarkMode ? '#475569' : '#94a3b8';
+            const roofColor = isDarkMode ? '#334155' : '#64748b';
+
+            ctx.fillStyle = bgColor;
+            ctx.fillRect(0, 0, w, h);
+
+            ctx.save();
+            ctx.translate(-camera.x, -camera.y);
+
+            // Siatka terenu
+            ctx.strokeStyle = gridColor;
+            ctx.lineWidth = 1;
+            const step = 80;
+            const startX = Math.floor(camera.x / step) * step;
+            const startY = Math.floor(camera.y / step) * step;
+            for (let x = startX; x < camera.x + w; x += step) {
+                ctx.beginPath(); ctx.moveTo(x, camera.y); ctx.lineTo(x, camera.y + h); ctx.stroke();
+            }
+            for (let y = startY; y < camera.y + h; y += step) {
+                ctx.beginPath(); ctx.moveTo(camera.x, y); ctx.lineTo(camera.x + w, y); ctx.stroke();
+            }
+
+            // Granica mapy
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(0, 0, WORLD_SIZE, WORLD_SIZE);
+
+            // Łupy
+            for (const item of loot) {
+                ctx.save();
+                ctx.translate(item.x, item.y);
+                let glow = '#f59e0b';
+                let icon = '🪵';
+                if (item.type === 'medkit') { glow = '#10b981'; icon = '➕'; }
+                else if (item.type === 'shield') { glow = '#38bdf8'; icon = '🛡️'; }
+                else if (item.type === 'weapon') { glow = RARITY_COLORS[item.weapon.rarity]; icon = item.weapon.icon; }
+
+                ctx.fillStyle = glow + '33';
+                ctx.beginPath(); ctx.arc(0, 0, item.r + 5, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = glow;
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.arc(0, 0, item.r, 0, Math.PI * 2); ctx.stroke();
+
+                ctx.font = '14px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(icon, 0, 1);
+                ctx.restore();
+            }
+
+            // Ścianki drewniane
+            for (const wall of walls) {
+                ctx.save();
+                ctx.translate(wall.x, wall.y);
+                ctx.rotate(wall.angle);
+                ctx.fillStyle = '#b45309';
+                ctx.fillRect(-wall.length / 2, -wall.thickness / 2, wall.length, wall.thickness);
+                ctx.strokeStyle = '#fde68a';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(-wall.length / 2, -wall.thickness / 2, wall.length, wall.thickness);
+                ctx.restore();
+            }
+
+            // Przeszkody
+            for (const obs of obstacles) {
+                if (obs.type === 'tree') {
+                    ctx.fillStyle = treeColor;
+                    ctx.beginPath(); ctx.arc(obs.x, obs.y, obs.r, 0, Math.PI * 2); ctx.fill();
+                    ctx.fillStyle = treeTop;
+                    ctx.beginPath(); ctx.arc(obs.x - 4, obs.y - 4, obs.r * 0.65, 0, Math.PI * 2); ctx.fill();
+                } else if (obs.type === 'rock') {
+                    ctx.fillStyle = rockColor;
+                    ctx.beginPath(); ctx.arc(obs.x, obs.y, obs.r, 0, Math.PI * 2); ctx.fill();
+                } else if (obs.type === 'building') {
+                    ctx.fillStyle = roofColor;
+                    ctx.fillRect(obs.x - obs.w / 2, obs.y - obs.h / 2, obs.w, obs.h);
+                    ctx.strokeStyle = isDarkMode ? '#64748b' : '#334155';
+                    ctx.lineWidth = 4;
+                    ctx.strokeRect(obs.x - obs.w / 2, obs.y - obs.h / 2, obs.w, obs.h);
+                }
+            }
+
+            // Postacie
+            const drawEntity = (e, bodyColor) => {
+                if (!e.alive) return;
+                ctx.save();
+                ctx.translate(e.x, e.y);
+                ctx.rotate(e.angle);
+
+                // Broń
+                ctx.fillStyle = isDarkMode ? '#e2e8f0' : '#1e293b';
+                ctx.fillRect(10, -4, 18, 8);
+
+                // Ciało
+                ctx.fillStyle = bodyColor;
+                ctx.beginPath(); ctx.arc(0, 0, e.r, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2.5;
+                ctx.stroke();
+
+                ctx.restore();
+
+                // Pasek HP dla botów
+                if (!e.isPlayer) {
+                    const bw = 34;
+                    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+                    ctx.fillRect(e.x - bw / 2, e.y - e.r - 12, bw, 5);
+                    ctx.fillStyle = '#ef4444';
+                    ctx.fillRect(e.x - bw / 2, e.y - e.r - 12, bw * (e.hp / e.maxHp), 5);
+                }
+            };
+
+            for (const bot of bots) drawEntity(bot, '#ef4444');
+            if (player) drawEntity(player, '#0ea5e9');
+
+            // Pociski
+            for (const b of bullets) {
+                ctx.fillStyle = b.color;
+                ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, Math.PI * 2); ctx.fill();
+            }
+
+            // Cząsteczki
+            for (const p of particles) {
+                ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+                ctx.fillStyle = p.color;
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+
+            // Strefa Burzy (Storm)
+            if (storm) {
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(-500, -500, WORLD_SIZE + 1000, WORLD_SIZE + 1000);
+                ctx.arc(storm.x, storm.y, storm.radius, 0, Math.PI * 2, true);
+                ctx.fillStyle = 'rgba(168, 85, 247, 0.28)';
+                ctx.fill();
+
+                ctx.strokeStyle = '#c084fc';
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.arc(storm.x, storm.y, storm.radius, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            ctx.restore();
+            renderMinimap();
+        }
+
+        function renderMinimap() {
+            if (!storm || !player) return;
+            const size = miniCanvas.width;
+            const scale = size / WORLD_SIZE;
+
+            mctx.clearRect(0, 0, size, size);
+            mctx.fillStyle = isDarkMode ? '#0f172a' : '#dcfce7';
+            mctx.fillRect(0, 0, size, size);
+
+            // Burza na minimapie
+            mctx.strokeStyle = '#a855f7';
+            mctx.lineWidth = 2;
+            mctx.beginPath();
+            mctx.arc(storm.x * scale, storm.y * scale, storm.radius * scale, 0, Math.PI * 2);
+            mctx.stroke();
+
+            // Gracz
+            mctx.fillStyle = '#0ea5e9';
+            mctx.beginPath();
+            mctx.arc(player.x * scale, player.y * scale, 3.5, 0, Math.PI * 2);
+            mctx.fill();
+        }
+
+        // ============================================================
+        // 10. AKTUALIZACJA HUD
+        // ============================================================
+        function updateHUD() {
+            if (!player) return;
+            const aliveTotal = (player.alive ? 1 : 0) + bots.filter(b => b.alive).length;
+            document.getElementById('aliveCount').textContent = aliveTotal;
+            document.getElementById('killsCount').textContent = kills;
+            document.getElementById('woodCount').textContent = player.wood;
+
+            document.getElementById('hpBar').style.width = `${(player.hp / player.maxHp) * 100}%`;
+            document.getElementById('hpText').textContent = Math.ceil(player.hp);
+            document.getElementById('shieldBar').style.width = `${(player.shield / player.maxShield) * 100}%`;
+            document.getElementById('shieldText').textContent = Math.ceil(player.shield);
+
+            const stText = document.getElementById('stormTimerText');
+            if (storm.phaseTimer > 0) {
+                stText.textContent = `Burza: ${Math.ceil(storm.phaseTimer)}s`;
+            } else {
+                stText.textContent = storm.radius > storm.targetRadius ? 'Burza się kurczy!' : 'Ostatnia strefa!';
+            }
+        }
+
+        function renderWeaponSlots() {
+            if (!player) return;
+            const container = document.getElementById('weaponSlots');
+            container.innerHTML = '';
+            player.inventory.forEach((w, idx) => {
+                const active = idx === player.activeSlot;
+                const btn = document.createElement('button');
+                btn.className = `px-2.5 py-1.5 rounded-xl border-2 text-xs font-bold flex flex-col items-center min-w-[54px] transition ${
+                    active ? 'scale-105 bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'bg-slate-100/80 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 border-transparent'
+                }`;
+                btn.style.borderColor = active ? RARITY_COLORS[w.rarity] : 'transparent';
+                btn.innerHTML = `<span class="text-sm">${w.icon}</span><span class="text-[10px]">${w.reloading ? '...' : w.ammo}</span>`;
+                btn.addEventListener('click', () => {
+                    player.activeSlot = idx;
+                    renderWeaponSlots();
+                });
+                container.appendChild(btn);
+            });
+        }
+
+        // ============================================================
+        // 11. ZDARZENIA WEJŚCIA (PC + MOBILE)
+        // ============================================================
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (!isGameRunning) return;
+            if (e.code === 'KeyQ' || e.code === 'KeyE' || e.code === 'KeyF') buildWall(player);
+            if (e.code === 'KeyR') startReload(player);
+            if (e.code === 'Digit1') { player.activeSlot = 0; renderWeaponSlots(); }
+            if (e.code === 'Digit2') { player.activeSlot = 1; renderWeaponSlots(); }
+            if (e.code === 'Digit3') { player.activeSlot = 2; renderWeaponSlots(); }
+            if (e.code === 'Digit4') { player.activeSlot = 3; renderWeaponSlots(); }
+        });
+        window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+        canvas.addEventListener('mousemove', (e) => {
+            mouse.x = e.clientX;
+            mouse.y = e.clientY;
+        });
+        canvas.addEventListener('mousedown', () => { mouse.down = true; });
+        window.addEventListener('mouseup', () => { mouse.down = false; });
+
+        // Wirtualne joysticki
+        function bindJoystick(baseEl, knobEl, stateObj) {
+            const maxR = 36;
+            const handleMove = (clientX, clientY) => {
+                const rect = baseEl.getBoundingClientRect();
+                const cx = rect.left + rect.width / 2;
+                const cy = rect.top + rect.height / 2;
+                let dx = clientX - cx;
+                let dy = clientY - cy;
+                const d = Math.hypot(dx, dy);
+                if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+                knobEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+                stateObj.dx = dx / maxR;
+                stateObj.dy = dy / maxR;
+            };
+
+            baseEl.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                const t = e.changedTouches[0];
+                stateObj.active = true;
+                stateObj.id = t.identifier;
+                handleMove(t.clientX, t.clientY);
+            }, { passive: false });
+
+            baseEl.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                for (const t of e.changedTouches) {
+                    if (t.identifier === stateObj.id) handleMove(t.clientX, t.clientY);
+                }
+            }, { passive: false });
+
+            const end = (e) => {
+                for (const t of e.changedTouches) {
+                    if (t.identifier === stateObj.id) {
+                        stateObj.active = false;
+                        stateObj.dx = 0; stateObj.dy = 0;
+                        knobEl.style.transform = 'translate(-50%, -50%)';
+                    }
+                }
+            };
+            baseEl.addEventListener('touchend', end);
+            baseEl.addEventListener('touchcancel', end);
+        }
+
+        bindJoystick(document.getElementById('moveJoystick'), document.getElementById('moveKnob'), moveStick);
+        bindJoystick(document.getElementById('aimJoystick'), document.getElementById('aimKnob'), aimStick);
+
+        document.getElementById('mobileBuildBtn').addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (isGameRunning) buildWall(player);
+        }, { passive: false });
+        document.getElementById('mobileReloadBtn').addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (isGameRunning) startReload(player);
+        }, { passive: false });
+
+        // ============================================================
+        // 12. START / KONIEC GRY
+        // ============================================================
+        function startGame() {
+            AudioEngine.init();
+            if (AudioEngine.musicEnabled) AudioEngine.startMusic();
+            generateWorld();
+            isGameRunning = true;
+            menuScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            gameOverScreen.classList.remove('flex');
+            hud.classList.remove('hidden');
+            hud.classList.add('flex');
+            if (isTouchDevice()) {
+                mobileControls.classList.remove('hidden');
+                mobileControls.classList.add('flex');
+            }
+            lastTime = performance.now();
+        }
+
+        function endGame(win) {
+            isGameRunning = false;
+            AudioEngine.playEnd(win);
+            const place = win ? 1 : bots.filter(b => b.alive).length + 1;
+            document.getElementById('endEmoji').textContent = win ? '🏆' : '💀';
+            document.getElementById('endTitle').textContent = win ? 'KRÓLEWSKIE ZWYCIĘSTWO!' : 'WYELIMINOWANY!';
+            document.getElementById('endSubtitle').textContent = win
+                ? 'Zostałeś ostatnim ocalałym na wyspie!'
+                : 'Spróbuj jeszcze raz — następnym razem będzie zwycięstwo.';
+            document.getElementById('endKills').textContent = kills;
+            document.getElementById('endPlace').textContent = `#${place}`;
+            mobileControls.classList.add('hidden');
+            mobileControls.classList.remove('flex');
+            gameOverScreen.classList.remove('hidden');
+            gameOverScreen.classList.add('flex');
+        }
+
+        document.getElementById('playBtn').addEventListener('click', startGame);
+        document.getElementById('restartBtn').addEventListener('click', startGame);
+        document.getElementById('backToMenuBtn').addEventListener('click', () => {
+            gameOverScreen.classList.add('hidden');
+            gameOverScreen.classList.remove('flex');
+            hud.classList.add('hidden');
+            hud.classList.remove('flex');
+            menuScreen.classList.remove('hidden');
+        });
+
+        function gameLoop(now) {
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+            update(dt);
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        applyTheme();
+        updateAudioUI();
+        lastTime = performance.now();
+        requestAnimationFrame(gameLoop);
+    })();
+    </script>
+</body>
+</html>
